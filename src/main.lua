@@ -25,7 +25,7 @@ UI:LoadLucide()
 local Window = UI:CreateWindow({
     Title = "Private Mobile Hub",
     Author = "Private Project",
-    Version = "0.2.0",
+    Version = "0.3.0",
     Logo = "layout-dashboard",
     Width = 680,
     Height = 500,
@@ -334,5 +334,122 @@ end)
 closeMusic.Activated:Connect(function()
     musicPanel.Visible = false
 end)
+
+
+-- =========================
+-- Quick tools capsule + local HUD
+-- Cosmetic/local-only utilities; gameplay authority remains server-side.
+-- =========================
+local quickPanel = Instance.new("Frame")
+quickPanel.Name = "QuickToolsPanel"
+quickPanel.Size = UDim2.fromOffset(286, 248)
+quickPanel.Position = UDim2.new(0.5, -143, 0.5, -124)
+quickPanel.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
+quickPanel.BackgroundTransparency = 0.04
+quickPanel.Visible = false
+quickPanel.Parent = Extras
+Instance.new("UICorner", quickPanel).CornerRadius = UDim.new(0, 18)
+local quickStroke = Instance.new("UIStroke", quickPanel)
+quickStroke.Color = Color3.fromRGB(151, 125, 255)
+quickStroke.Transparency = 0.18
+quickStroke.Thickness = 1.2
+
+local quickHeader = Instance.new("TextLabel")
+quickHeader.Size = UDim2.new(1, -24, 0, 32)
+quickHeader.Position = UDim2.fromOffset(12, 7)
+quickHeader.BackgroundTransparency = 1
+quickHeader.Font = Enum.Font.GothamBold
+quickHeader.Text = "QUICK TOOLS"
+quickHeader.TextColor3 = Color3.fromRGB(248, 248, 255)
+quickHeader.TextSize = 14
+quickHeader.TextXAlignment = Enum.TextXAlignment.Left
+quickHeader.Parent = quickPanel
+
+local quickInfo = Instance.new("TextLabel")
+quickInfo.Size = UDim2.new(1, -24, 0, 48)
+quickInfo.Position = UDim2.fromOffset(12, 42)
+quickInfo.BackgroundTransparency = 1
+quickInfo.Font = Enum.Font.Gotham
+quickInfo.Text = "Character data loading..."
+quickInfo.TextColor3 = Color3.fromRGB(190, 192, 208)
+quickInfo.TextSize = 11
+quickInfo.TextWrapped = true
+quickInfo.TextXAlignment = Enum.TextXAlignment.Left
+quickInfo.Parent = quickPanel
+
+local function setCameraFov(value)
+    local camera = workspace.CurrentCamera
+    if camera then camera.FieldOfView = value end
+end
+
+local fov70 = makePill(quickPanel, "FOV70", "FOV 70", UDim2.fromOffset(78, 34), UDim2.fromOffset(12, 98))
+local fov85 = makePill(quickPanel, "FOV85", "FOV 85", UDim2.fromOffset(78, 34), UDim2.fromOffset(104, 98))
+local fov100 = makePill(quickPanel, "FOV100", "FOV 100", UDim2.fromOffset(78, 34), UDim2.fromOffset(196, 98))
+fov70.Activated:Connect(function() setCameraFov(70) end)
+fov85.Activated:Connect(function() setCameraFov(85) end)
+fov100.Activated:Connect(function() setCameraFov(100) end)
+
+local resetFov = makePill(quickPanel, "ResetFOV", "RESET CAMERA", UDim2.fromOffset(124, 34), UDim2.fromOffset(12, 144))
+resetFov.Activated:Connect(function() setCameraFov(70) end)
+
+local brightEnabled = false
+local colorEffect = Instance.new("ColorCorrectionEffect")
+colorEffect.Name = "PrivateHubLocalColor"
+colorEffect.Brightness = 0.08
+colorEffect.Contrast = 0.04
+colorEffect.Saturation = 0.05
+colorEffect.Enabled = false
+colorEffect.Parent = game:GetService("Lighting")
+
+local brightButton = makePill(quickPanel, "LocalVisual", "SOFT LIGHT: OFF", UDim2.fromOffset(124, 34), UDim2.fromOffset(150, 144))
+brightButton.Activated:Connect(function()
+    brightEnabled = not brightEnabled
+    colorEffect.Enabled = brightEnabled
+    brightButton.Text = brightEnabled and "SOFT LIGHT: ON" or "SOFT LIGHT: OFF"
+end)
+
+local closeQuick = makePill(quickPanel, "CloseQuick", "CLOSE", UDim2.fromOffset(262, 32), UDim2.fromOffset(12, 194))
+closeQuick.TextSize = 11
+closeQuick.Activated:Connect(function() quickPanel.Visible = false end)
+makeDraggable(quickPanel, quickHeader)
+
+local quickButton = makePill(
+    Extras, "QuickCapsule", "TOOLS",
+    UDim2.fromOffset(76, 38), UDim2.new(1, -60, 0.88, 0)
+)
+quickButton.Activated:Connect(function()
+    quickPanel.Visible = not quickPanel.Visible
+end)
+makeDraggable(quickButton, quickButton)
+
+local function refreshQuickInfo()
+    local character = LocalPlayer.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if humanoid and root then
+        local p = root.Position
+        quickInfo.Text = string.format(
+            "HP: %d/%d  |  State: %s\nXYZ: %.0f, %.0f, %.0f",
+            math.floor(humanoid.Health), math.floor(humanoid.MaxHealth),
+            tostring(humanoid:GetState()):gsub("Enum.HumanoidStateType%.", ""),
+            p.X, p.Y, p.Z
+        )
+    else
+        quickInfo.Text = "Character not spawned."
+    end
+end
+
+task.spawn(function()
+    while Extras.Parent do
+        refreshQuickInfo()
+        task.wait(0.5)
+    end
+end)
+
+-- Remove the local-only visual effect cleanly when this UI is destroyed.
+Extras.Destroying:Connect(function()
+    colorEffect:Destroy()
+end)
+
 
 Window:Toggle(true)
