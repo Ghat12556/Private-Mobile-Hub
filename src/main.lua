@@ -25,7 +25,7 @@ UI:LoadLucide()
 local Window = UI:CreateWindow({
     Title = "Private Mobile Hub",
     Author = "Private Project",
-    Version = "0.3.0",
+    Version = "0.4.0",
     Logo = "layout-dashboard",
     Width = 680,
     Height = 500,
@@ -449,6 +449,359 @@ end)
 -- Remove the local-only visual effect cleanly when this UI is destroyed.
 Extras.Destroying:Connect(function()
     colorEffect:Destroy()
+end)
+
+
+
+-- =========================
+-- Server + account information capsule
+-- AccountAge is supplied by Roblox in whole days; creation date is an estimate.
+-- =========================
+local infoPanel = Instance.new("Frame")
+infoPanel.Name = "ServerAccountInfo"
+infoPanel.Size = UDim2.fromOffset(316, 292)
+infoPanel.Position = UDim2.new(0.5, -158, 0.5, -146)
+infoPanel.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
+infoPanel.BackgroundTransparency = 0.035
+infoPanel.Visible = false
+infoPanel.Parent = Extras
+Instance.new("UICorner", infoPanel).CornerRadius = UDim.new(0, 18)
+local infoStroke = Instance.new("UIStroke", infoPanel)
+infoStroke.Color = Color3.fromRGB(151, 125, 255)
+infoStroke.Transparency = 0.18
+infoStroke.Thickness = 1.2
+
+local infoHeader = Instance.new("TextLabel")
+infoHeader.Size = UDim2.new(1, -24, 0, 32)
+infoHeader.Position = UDim2.fromOffset(12, 7)
+infoHeader.BackgroundTransparency = 1
+infoHeader.Font = Enum.Font.GothamBold
+infoHeader.Text = "SERVER & ACCOUNT"
+infoHeader.TextColor3 = Color3.fromRGB(248, 248, 255)
+infoHeader.TextSize = 14
+infoHeader.TextXAlignment = Enum.TextXAlignment.Left
+infoHeader.Parent = infoPanel
+
+local infoText = Instance.new("TextLabel")
+infoText.Size = UDim2.new(1, -24, 1, -88)
+infoText.Position = UDim2.fromOffset(12, 42)
+infoText.BackgroundTransparency = 1
+infoText.Font = Enum.Font.Gotham
+infoText.Text = "Loading..."
+infoText.TextColor3 = Color3.fromRGB(220, 222, 235)
+infoText.TextSize = 11
+infoText.TextWrapped = true
+infoText.TextYAlignment = Enum.TextYAlignment.Top
+infoText.TextXAlignment = Enum.TextXAlignment.Left
+infoText.Parent = infoPanel
+
+local function getPingText()
+    local ok, value = pcall(function()
+        local stats = game:GetService("Stats")
+        local item = stats.Network.ServerStatsItem["Data Ping"]
+        return item:GetValueString()
+    end)
+    return ok and tostring(value) or "Unavailable"
+end
+
+local function refreshServerInfo()
+    local ageDays = LocalPlayer.AccountAge
+    local estimatedCreated = os.date("!%Y-%m-%d", os.time() - ageDays * 86400)
+    local placeName = "Unknown experience"
+    pcall(function()
+        placeName = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId).Name
+    end)
+
+    infoText.Text = string.format(
+        "PLAYER\nName: %s (@%s)\nDisplay: %s\nUser ID: %d\nAccount age: %d days\nEstimated created: %s\nMembership: %s\n\nSERVER\nExperience: %s\nPlace ID: %d\nServer Job ID: %s\nPlayers: %d / %d\nPing: %s",
+        LocalPlayer.DisplayName, LocalPlayer.Name, LocalPlayer.DisplayName,
+        LocalPlayer.UserId, ageDays, estimatedCreated,
+        tostring(LocalPlayer.MembershipType):gsub("Enum.MembershipType%.", ""),
+        placeName, game.PlaceId, game.JobId ~= "" and game.JobId or "Studio session",
+        #Players:GetPlayers(), Players.MaxPlayers, getPingText()
+    )
+end
+
+local infoRefresh = makePill(infoPanel, "RefreshServerInfo", "REFRESH", UDim2.fromOffset(140, 32), UDim2.new(0, 12, 1, -40))
+local infoClose = makePill(infoPanel, "CloseServerInfo", "CLOSE", UDim2.fromOffset(140, 32), UDim2.new(1, -152, 1, -40))
+infoRefresh.TextSize = 11
+infoClose.TextSize = 11
+infoRefresh.Activated:Connect(refreshServerInfo)
+infoClose.Activated:Connect(function() infoPanel.Visible = false end)
+makeDraggable(infoPanel, infoHeader)
+
+local infoButton = makePill(
+    Extras, "InfoCapsule", "INFO",
+    UDim2.fromOffset(70, 38), UDim2.new(1, -60, 0.64, 0)
+)
+infoButton.Activated:Connect(function()
+    refreshServerInfo()
+    infoPanel.Visible = not infoPanel.Visible
+end)
+makeDraggable(infoButton, infoButton)
+
+Players.PlayerAdded:Connect(function()
+    if infoPanel.Visible then refreshServerInfo() end
+end)
+Players.PlayerRemoving:Connect(function()
+    if infoPanel.Visible then task.defer(refreshServerInfo) end
+end)
+
+-- =========================
+-- Player directory: visible players in this current server only
+-- =========================
+local directoryPanel = Instance.new("Frame")
+directoryPanel.Name = "PlayerDirectory"
+directoryPanel.Size = UDim2.fromOffset(316, 300)
+directoryPanel.Position = UDim2.new(0.5, -158, 0.5, -150)
+directoryPanel.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
+directoryPanel.BackgroundTransparency = 0.035
+directoryPanel.Visible = false
+directoryPanel.Parent = Extras
+Instance.new("UICorner", directoryPanel).CornerRadius = UDim.new(0, 18)
+local directoryStroke = Instance.new("UIStroke", directoryPanel)
+directoryStroke.Color = Color3.fromRGB(151, 125, 255)
+directoryStroke.Transparency = 0.18
+
+local directoryHeader = Instance.new("TextLabel")
+directoryHeader.Size = UDim2.new(1, -24, 0, 32)
+directoryHeader.Position = UDim2.fromOffset(12, 7)
+directoryHeader.BackgroundTransparency = 1
+directoryHeader.Font = Enum.Font.GothamBold
+directoryHeader.Text = "CURRENT SERVER PLAYERS"
+directoryHeader.TextColor3 = Color3.fromRGB(248, 248, 255)
+directoryHeader.TextSize = 13
+directoryHeader.TextXAlignment = Enum.TextXAlignment.Left
+directoryHeader.Parent = directoryPanel
+
+local directoryText = Instance.new("TextLabel")
+directoryText.Size = UDim2.new(1, -24, 1, -88)
+directoryText.Position = UDim2.fromOffset(12, 42)
+directoryText.BackgroundTransparency = 1
+directoryText.Font = Enum.Font.Gotham
+directoryText.Text = ""
+directoryText.TextColor3 = Color3.fromRGB(220, 222, 235)
+directoryText.TextSize = 11
+directoryText.TextWrapped = true
+directoryText.TextYAlignment = Enum.TextYAlignment.Top
+directoryText.TextXAlignment = Enum.TextXAlignment.Left
+directoryText.Parent = directoryPanel
+
+local function refreshDirectory()
+    local lines = { "Players in server: " .. tostring(#Players:GetPlayers()) .. "/" .. tostring(Players.MaxPlayers) }
+    for _, player in ipairs(Players:GetPlayers()) do
+        table.insert(lines, string.format(
+            "%s (@%s)  |  ID: %d  |  %d days",
+            player.DisplayName, player.Name, player.UserId, player.AccountAge
+        ))
+    end
+    directoryText.Text = table.concat(lines, "\n")
+end
+
+local directoryRefresh = makePill(directoryPanel, "RefreshDirectory", "REFRESH", UDim2.fromOffset(140, 32), UDim2.new(0, 12, 1, -40))
+local directoryClose = makePill(directoryPanel, "CloseDirectory", "CLOSE", UDim2.fromOffset(140, 32), UDim2.new(1, -152, 1, -40))
+directoryRefresh.TextSize = 11
+directoryClose.TextSize = 11
+directoryRefresh.Activated:Connect(refreshDirectory)
+directoryClose.Activated:Connect(function() directoryPanel.Visible = false end)
+makeDraggable(directoryPanel, directoryHeader)
+
+local directoryButton = makePill(
+    Extras, "PlayersCapsule", "PLAYERS",
+    UDim2.fromOffset(86, 38), UDim2.new(1, -60, 0.56, 0)
+)
+directoryButton.Activated:Connect(function()
+    refreshDirectory()
+    directoryPanel.Visible = not directoryPanel.Visible
+end)
+makeDraggable(directoryButton, directoryButton)
+
+-- =========================
+-- Character settings (client-side preview/settings; server may enforce its own values)
+-- =========================
+local characterPanel = Instance.new("Frame")
+characterPanel.Name = "CharacterSettings"
+characterPanel.Size = UDim2.fromOffset(300, 250)
+characterPanel.Position = UDim2.new(0.5, -150, 0.5, -125)
+characterPanel.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
+characterPanel.BackgroundTransparency = 0.035
+characterPanel.Visible = false
+characterPanel.Parent = Extras
+Instance.new("UICorner", characterPanel).CornerRadius = UDim.new(0, 18)
+local characterStroke = Instance.new("UIStroke", characterPanel)
+characterStroke.Color = Color3.fromRGB(151, 125, 255)
+characterStroke.Transparency = 0.18
+
+local characterHeader = Instance.new("TextLabel")
+characterHeader.Size = UDim2.new(1, -24, 0, 32)
+characterHeader.Position = UDim2.fromOffset(12, 7)
+characterHeader.BackgroundTransparency = 1
+characterHeader.Font = Enum.Font.GothamBold
+characterHeader.Text = "CHARACTER SETTINGS"
+characterHeader.TextColor3 = Color3.fromRGB(248, 248, 255)
+characterHeader.TextSize = 13
+characterHeader.TextXAlignment = Enum.TextXAlignment.Left
+characterHeader.Parent = characterPanel
+
+local function makeValueBox(name, placeholder, y)
+    local box = Instance.new("TextBox")
+    box.Name = name
+    box.Size = UDim2.new(1, -24, 0, 34)
+    box.Position = UDim2.fromOffset(12, y)
+    box.BackgroundColor3 = Color3.fromRGB(39, 42, 57)
+    box.TextColor3 = Color3.fromRGB(248, 248, 255)
+    box.PlaceholderColor3 = Color3.fromRGB(165, 168, 184)
+    box.PlaceholderText = placeholder
+    box.Text = ""
+    box.ClearTextOnFocus = false
+    box.Font = Enum.Font.Gotham
+    box.TextSize = 12
+    box.Parent = characterPanel
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 10)
+    return box
+end
+
+local speedInput = makeValueBox("WalkSpeedInput", "WalkSpeed (default 16)", 48)
+local jumpInput = makeValueBox("JumpPowerInput", "JumpPower (default 50)", 90)
+local applyCharacter = makePill(characterPanel, "ApplyCharacter", "APPLY", UDim2.fromOffset(132, 34), UDim2.fromOffset(12, 138))
+local resetCharacter = makePill(characterPanel, "ResetCharacter", "RESET", UDim2.fromOffset(132, 34), UDim2.fromOffset(156, 138))
+local autorotateButton = makePill(characterPanel, "AutoRotate", "AUTO ROTATE: ON", UDim2.fromOffset(276, 32), UDim2.fromOffset(12, 184))
+applyCharacter.TextSize = 11
+resetCharacter.TextSize = 11
+autorotateButton.TextSize = 11
+
+local function getHumanoid()
+    local character = LocalPlayer.Character
+    return character and character:FindFirstChildOfClass("Humanoid")
+end
+
+applyCharacter.Activated:Connect(function()
+    local humanoid = getHumanoid()
+    if not humanoid then return end
+    local speed = tonumber(speedInput.Text)
+    local jump = tonumber(jumpInput.Text)
+    if speed then humanoid.WalkSpeed = math.clamp(speed, 0, 100) end
+    if jump then
+        humanoid.UseJumpPower = true
+        humanoid.JumpPower = math.clamp(jump, 0, 150)
+    end
+end)
+
+resetCharacter.Activated:Connect(function()
+    local humanoid = getHumanoid()
+    if not humanoid then return end
+    humanoid.WalkSpeed = 16
+    humanoid.UseJumpPower = true
+    humanoid.JumpPower = 50
+    humanoid.AutoRotate = true
+    speedInput.Text = ""
+    jumpInput.Text = ""
+    autorotateButton.Text = "AUTO ROTATE: ON"
+end)
+
+local autoRotateEnabled = true
+autorotateButton.Activated:Connect(function()
+    local humanoid = getHumanoid()
+    autoRotateEnabled = not autoRotateEnabled
+    if humanoid then humanoid.AutoRotate = autoRotateEnabled end
+    autorotateButton.Text = autoRotateEnabled and "AUTO ROTATE: ON" or "AUTO ROTATE: OFF"
+end)
+
+local characterClose = makePill(characterPanel, "CloseCharacter", "CLOSE", UDim2.fromOffset(276, 28), UDim2.fromOffset(12, 218))
+characterClose.TextSize = 10
+characterClose.Activated:Connect(function() characterPanel.Visible = false end)
+makeDraggable(characterPanel, characterHeader)
+
+local characterButton = makePill(
+    Extras, "CharacterCapsule", "CHAR",
+    UDim2.fromOffset(70, 38), UDim2.new(1, -60, 0.48, 0)
+)
+characterButton.Activated:Connect(function()
+    characterPanel.Visible = not characterPanel.Visible
+end)
+makeDraggable(characterButton, characterButton)
+
+-- =========================
+-- Additional local visual controls
+-- =========================
+local visualsPanel = Instance.new("Frame")
+visualsPanel.Name = "VisualSettings"
+visualsPanel.Size = UDim2.fromOffset(300, 206)
+visualsPanel.Position = UDim2.new(0.5, -150, 0.5, -103)
+visualsPanel.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
+visualsPanel.BackgroundTransparency = 0.035
+visualsPanel.Visible = false
+visualsPanel.Parent = Extras
+Instance.new("UICorner", visualsPanel).CornerRadius = UDim.new(0, 18)
+local visualsStroke = Instance.new("UIStroke", visualsPanel)
+visualsStroke.Color = Color3.fromRGB(151, 125, 255)
+visualsStroke.Transparency = 0.18
+
+local visualsHeader = Instance.new("TextLabel")
+visualsHeader.Size = UDim2.new(1, -24, 0, 32)
+visualsHeader.Position = UDim2.fromOffset(12, 7)
+visualsHeader.BackgroundTransparency = 1
+visualsHeader.Font = Enum.Font.GothamBold
+visualsHeader.Text = "VISUAL SETTINGS"
+visualsHeader.TextColor3 = Color3.fromRGB(248, 248, 255)
+visualsHeader.TextSize = 13
+visualsHeader.TextXAlignment = Enum.TextXAlignment.Left
+visualsHeader.Parent = visualsPanel
+
+local Lighting = game:GetService("Lighting")
+local savedLighting = {
+    Brightness = Lighting.Brightness,
+    ClockTime = Lighting.ClockTime,
+    FogEnd = Lighting.FogEnd,
+}
+local fullbright = false
+local noFog = false
+local nightMode = false
+
+local fullbrightButton = makePill(visualsPanel, "Fullbright", "FULLBRIGHT: OFF", UDim2.fromOffset(276, 34), UDim2.fromOffset(12, 48))
+local fogButton = makePill(visualsPanel, "NoFog", "FOG: ON", UDim2.fromOffset(132, 34), UDim2.fromOffset(12, 94))
+local nightButton = makePill(visualsPanel, "NightMode", "NIGHT: OFF", UDim2.fromOffset(132, 34), UDim2.fromOffset(156, 94))
+local visualsClose = makePill(visualsPanel, "CloseVisuals", "CLOSE", UDim2.fromOffset(276, 30), UDim2.fromOffset(12, 158))
+fullbrightButton.TextSize = 11
+fogButton.TextSize = 11
+nightButton.TextSize = 11
+visualsClose.TextSize = 10
+
+fullbrightButton.Activated:Connect(function()
+    fullbright = not fullbright
+    Lighting.Brightness = fullbright and 3 or savedLighting.Brightness
+    fullbrightButton.Text = fullbright and "FULLBRIGHT: ON" or "FULLBRIGHT: OFF"
+end)
+
+fogButton.Activated:Connect(function()
+    noFog = not noFog
+    Lighting.FogEnd = noFog and 100000 or savedLighting.FogEnd
+    fogButton.Text = noFog and "FOG: OFF" or "FOG: ON"
+end)
+
+nightButton.Activated:Connect(function()
+    nightMode = not nightMode
+    Lighting.ClockTime = nightMode and 0 or savedLighting.ClockTime
+    nightButton.Text = nightMode and "NIGHT: ON" or "NIGHT: OFF"
+end)
+
+visualsClose.Activated:Connect(function() visualsPanel.Visible = false end)
+makeDraggable(visualsPanel, visualsHeader)
+
+local visualsButton = makePill(
+    Extras, "VisualCapsule", "VISUAL",
+    UDim2.fromOffset(82, 38), UDim2.new(1, -60, 0.40, 0)
+)
+visualsButton.Activated:Connect(function()
+    visualsPanel.Visible = not visualsPanel.Visible
+end)
+makeDraggable(visualsButton, visualsButton)
+
+-- Restore local lighting tweaks when the UI is destroyed.
+Extras.Destroying:Connect(function()
+    Lighting.Brightness = savedLighting.Brightness
+    Lighting.ClockTime = savedLighting.ClockTime
+    Lighting.FogEnd = savedLighting.FogEnd
 end)
 
 
