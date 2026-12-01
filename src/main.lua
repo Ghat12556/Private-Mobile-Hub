@@ -183,6 +183,7 @@ end
 -- =========================
 -- Capsule launchers
 -- =========================
+local musicPanel
 local hubButton = makePill(
     Extras, "HubCapsule", FLOAT_TEXT,
     UDim2.fromOffset(FLOAT_SIZE.X, FLOAT_SIZE.Y), FLOAT_POSITION
@@ -204,7 +205,7 @@ makeDraggable(musicButton, musicButton)
 -- =========================
 -- Compact music player
 -- =========================
-local musicPanel = Instance.new("Frame")
+musicPanel = Instance.new("Frame")
 musicPanel.Name = "MusicPanel"
 musicPanel.Size = UDim2.fromOffset(300, 210)
 musicPanel.Position = UDim2.new(0.5, -150, 0.5, -105)
