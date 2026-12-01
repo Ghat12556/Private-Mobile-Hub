@@ -1,808 +1,444 @@
--- Private Mobile Hub v0.2.0
--- Mobile UI utilities and controls for experiences you own or are authorized to manage.
--- External dependency: RayVinzUI. See THIRD_PARTY.md.
-
+-- Private Mobile Hub v1.0.0
+-- 简洁中文移动端工具面板：本地信息、界面、音频与视觉设置
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
-
+local Lighting = game:GetService("Lighting")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- =========================
--- Personal customization
--- =========================
-local FLOAT_TEXT = "OPEN HUB"
-local FLOAT_SIZE = Vector2.new(126, 44)
-local FLOAT_POSITION = UDim2.new(1, -82, 0.72, 0)
-local MUSIC_FLOAT_TEXT = "MUSIC"
-local DEFAULT_VOLUME = 0.35
+local old = PlayerGui:FindFirstChild("PrivateMobileHub")
+if old then old:Destroy() end
 
-local SOURCE = "https://raw.githubusercontent.com/RayVinz/library/main/RayVinzUI.lua"
-local UI = loadstring(game:HttpGet(SOURCE))()
-UI:LoadLucide()
+local Theme = {
+    bg = Color3.fromRGB(17, 20, 31),
+    panel = Color3.fromRGB(25, 29, 43),
+    card = Color3.fromRGB(37, 43, 61),
+    accent = Color3.fromRGB(137, 112, 255),
+    text = Color3.fromRGB(246, 247, 255),
+    muted = Color3.fromRGB(168, 174, 194)
+}
+local gui = Instance.new("ScreenGui")
+gui.Name = "PrivateMobileHub"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 100
+gui.Parent = PlayerGui
 
-local Window = UI:CreateWindow({
-    Title = "Private Mobile Hub",
-    Author = "Private Project",
-    Version = "0.4.0",
-    Logo = "layout-dashboard",
-    Width = 680,
-    Height = 500,
-    Resizable = true,
-    Search = true,
-    Blur = 18,
-})
-
--- =========================
--- Navigation
--- =========================
-local Home = Window:Tab({ Title = "Home", Icon = "house" })
-Home:Section({ Title = "Dashboard", Icon = "layout-dashboard" })
-    :Paragraph({
-        Title = "Private Mobile Hub",
-        Content = "Mobile-first control center. Tools in this project are intended for experiences you own or are authorized to manage.",
-    })
-
-local PlayerTab = Window:Tab({ Title = "Player", Icon = "user-round" })
-PlayerTab:Section({ Title = "Player information", Collapsible = true })
-    :Paragraph({
-        Title = "Local player",
-        Content = "Player: " .. LocalPlayer.Name .. "  |  UserId: " .. tostring(LocalPlayer.UserId),
-    })
-PlayerTab:Section({ Title = "Character", Collapsible = true })
-    :Button({
-        Title = "Refresh character",
-        Callback = function()
-            if LocalPlayer.Character then
-                LocalPlayer.Character:PivotTo(LocalPlayer.Character:GetPivot())
-            end
-        end,
-    })
-
-local Movement = Window:Tab({ Title = "Movement", Icon = "move" })
-Movement:Section({ Title = "Movement settings", Collapsible = true })
-    :Paragraph({
-        Title = "Game-owned controls",
-        Content = "Movement abilities should be implemented and permission-checked by your own Roblox experience. This hub does not modify movement in unrelated games.",
-    })
-
-local Visuals = Window:Tab({ Title = "Visuals", Icon = "eye" })
-Visuals:Section({ Title = "Interface", Collapsible = true })
-    :Paragraph({
-        Title = "Display",
-        Content = "Use Settings to adjust panel transparency and the mobile launcher.",
-    })
-
-local Teleport = Window:Tab({ Title = "Teleport", Icon = "map-pin" })
-Teleport:Section({ Title = "Saved locations", Collapsible = true })
-    :Paragraph({
-        Title = "Location slots",
-        Content = "Add destination buttons for places in your own experience. Server-side validation is recommended for privileged teleports.",
-    })
-
-local Music = Window:Tab({ Title = "Music", Icon = "music-2" })
-Music:Section({ Title = "Mobile music player", Icon = "music" })
-    :Paragraph({
-        Title = "Music controls",
-        Content = "Tap the MUSIC capsule to open the player. It accepts Roblox audio asset IDs. NetEase Cloud song IDs and web links are not directly playable by Roblox Sound objects.",
-    })
-
-local Settings = Window:Tab({ Title = "Settings", Icon = "settings" })
-local Appearance = Settings:Section({ Title = "Appearance", Icon = "palette" })
-
-Appearance:Slider({
-    Title = "Panel Transparency",
-    Min = 0,
-    Max = 0.8,
-    Default = 0.24,
-    Rounding = 2,
-    Callback = function(value)
-        pcall(function()
-            Window.Window.Main.BackgroundTransparency = value
-        end)
-    end,
-})
-
--- =========================
--- Shared mobile UI helpers
--- =========================
-local oldGui = PlayerGui:FindFirstChild("PrivateMobileHubExtras")
-if oldGui then oldGui:Destroy() end
-
-local Extras = Instance.new("ScreenGui")
-Extras.Name = "PrivateMobileHubExtras"
-Extras.ResetOnSpawn = false
-Extras.IgnoreGuiInset = true
-Extras.DisplayOrder = 1000
-Extras.Parent = PlayerGui
-
-local function makePill(parent, name, text, size, position)
-    local b = Instance.new("TextButton")
-    b.Name = name
-    b.Size = size
-    b.Position = position
-    b.BackgroundColor3 = Color3.fromRGB(39, 42, 57)
-    b.BackgroundTransparency = 0.06
-    b.AutoButtonColor = true
-    b.Font = Enum.Font.GothamBold
-    b.Text = text
-    b.TextColor3 = Color3.fromRGB(248, 248, 255)
-    b.TextSize = 13
-    b.Parent = parent
-
+local function round(obj, radius)
     local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(1, 0)
-    c.Parent = b
-
+    c.CornerRadius = UDim.new(0, radius or 10)
+    c.Parent = obj
+end
+local function outline(obj)
     local s = Instance.new("UIStroke")
-    s.Color = Color3.fromRGB(151, 125, 255)
-    s.Transparency = 0.22
+    s.Color = Theme.accent
+    s.Transparency = 0.55
     s.Thickness = 1
-    s.Parent = b
+    s.Parent = obj
+end
+local function text(parent, value, size, color, bold)
+    local t = Instance.new("TextLabel")
+    t.BackgroundTransparency = 1
+    t.Text = value
+    t.TextColor3 = color or Theme.text
+    t.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
+    t.TextSize = size or 13
+    t.TextWrapped = true
+    t.TextXAlignment = Enum.TextXAlignment.Left
+    t.Parent = parent
+    return t
+end
+local function makeButton(parent, value, height)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, 0, 0, height or 40)
+    b.BackgroundColor3 = Theme.card
+    b.Text = value
+    b.TextColor3 = Theme.text
+    b.Font = Enum.Font.GothamMedium
+    b.TextSize = 13
+    b.AutoButtonColor = true
+    b.Parent = parent
+    round(b, 10)
     return b
 end
+local function makeInput(parent, hint)
+    local b = Instance.new("TextBox")
+    b.Size = UDim2.new(1, 0, 0, 40)
+    b.BackgroundColor3 = Theme.card
+    b.Text = ""
+    b.PlaceholderText = hint
+    b.PlaceholderColor3 = Theme.muted
+    b.TextColor3 = Theme.text
+    b.Font = Enum.Font.Gotham
+    b.TextSize = 13
+    b.ClearTextOnFocus = false
+    b.Parent = parent
+    round(b, 10)
+    return b
+end
+local function makePage(parent)
+    local p = Instance.new("ScrollingFrame")
+    p.Size = UDim2.new(1, 0, 1, 0)
+    p.BackgroundTransparency = 1
+    p.BorderSizePixel = 0
+    p.ScrollBarThickness = 3
+    p.ScrollBarImageColor3 = Theme.accent
+    p.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    p.CanvasSize = UDim2.new()
+    p.Visible = false
+    p.Parent = parent
+    local l = Instance.new("UIListLayout")
+    l.Padding = UDim.new(0, 9)
+    l.SortOrder = Enum.SortOrder.LayoutOrder
+    l.Parent = p
+    local pad = Instance.new("UIPadding")
+    pad.PaddingTop = UDim.new(0, 4)
+    pad.PaddingBottom = UDim.new(0, 12)
+    pad.PaddingLeft = UDim.new(0, 2)
+    pad.PaddingRight = UDim.new(0, 5)
+    pad.Parent = p
+    return p
+end
+local function heading(parent, title, desc)
+    local h = Instance.new("Frame")
+    h.Size = UDim2.new(1, 0, 0, 53)
+    h.BackgroundTransparency = 1
+    h.Parent = parent
+    local a = text(h, title, 15, Theme.text, true)
+    a.Size = UDim2.new(1, 0, 0, 24)
+    local d = text(h, desc or "", 11, Theme.muted, false)
+    d.Position = UDim2.fromOffset(0, 26)
+    d.Size = UDim2.new(1, 0, 0, 24)
+    return h
+end
+local function getHumanoid()
+    local ch = LocalPlayer.Character
+    return ch and ch:FindFirstChildOfClass("Humanoid")
+end
 
-local function makeDraggable(guiObject, dragHandle)
-    local dragging = false
-    local dragInput, dragStart, startPos
-    dragHandle = dragHandle or guiObject
+-- 单一悬浮入口
+local launcher = Instance.new("TextButton")
+launcher.Name = "悬浮入口"
+launcher.Size = UDim2.fromOffset(52, 52)
+launcher.Position = UDim2.new(1, -66, 0.72, 0)
+launcher.BackgroundColor3 = Theme.accent
+launcher.Text = "PH"
+launcher.TextColor3 = Theme.text
+launcher.Font = Enum.Font.GothamBold
+launcher.TextSize = 17
+launcher.Parent = gui
+round(launcher, 17)
+outline(launcher)
 
-    dragHandle.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Touch
-            or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            dragging = true
-            dragStart = input.Position
-            startPos = guiObject.Position
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then
-                    dragging = false
-                end
-            end)
-        end
-    end)
+local window = Instance.new("Frame")
+window.Name = "主面板"
+window.Size = UDim2.fromOffset(360, 470)
+window.Position = UDim2.new(0.5, -180, 0.5, -235)
+window.BackgroundColor3 = Theme.bg
+window.Parent = gui
+round(window, 17)
+outline(window)
 
-    dragHandle.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Touch
-            or input.UserInputType == Enum.UserInputType.MouseMovement then
-            dragInput = input
-        end
-    end)
+local uiScale = Instance.new("UIScale")
+uiScale.Parent = window
+local function resize()
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+    local v = camera.ViewportSize
+    uiScale.Scale = math.clamp(math.min((v.X - 18) / 360, (v.Y - 24) / 470), 0.58, 1)
+end
+resize()
+if workspace.CurrentCamera then
+    workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(resize)
+end
 
-    UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input == dragInput or input.UserInputType == Enum.UserInputType.Touch) then
-            local delta = input.Position - dragStart
-            guiObject.Position = UDim2.new(
-                startPos.X.Scale, startPos.X.Offset + delta.X,
-                startPos.Y.Scale, startPos.Y.Offset + delta.Y
-            )
+local top = Instance.new("Frame")
+top.Size = UDim2.new(1, 0, 0, 54)
+top.BackgroundColor3 = Theme.panel
+top.Parent = window
+round(top, 17)
+local title = text(top, "私享移动工具箱", 16, Theme.text, true)
+title.Position = UDim2.fromOffset(15, 0)
+title.Size = UDim2.new(1, -105, 1, 0)
+local close = Instance.new("TextButton")
+close.Size = UDim2.fromOffset(34, 32)
+close.Position = UDim2.new(1, -44, 0, 11)
+close.BackgroundColor3 = Theme.card
+close.Text = "×"
+close.TextColor3 = Theme.text
+close.TextSize = 22
+close.Font = Enum.Font.Gotham
+close.Parent = top
+round(close, 9)
+
+local nav = Instance.new("Frame")
+nav.Position = UDim2.fromOffset(10, 62)
+nav.Size = UDim2.new(1, -20, 0, 38)
+nav.BackgroundTransparency = 1
+nav.Parent = window
+local navLayout = Instance.new("UIListLayout")
+navLayout.FillDirection = Enum.FillDirection.Horizontal
+navLayout.Padding = UDim.new(0, 5)
+navLayout.SortOrder = Enum.SortOrder.LayoutOrder
+navLayout.Parent = nav
+
+local contentFrame = Instance.new("Frame")
+contentFrame.Position = UDim2.fromOffset(12, 110)
+contentFrame.Size = UDim2.new(1, -24, 1, -122)
+contentFrame.BackgroundTransparency = 1
+contentFrame.Parent = window
+
+local pages = {}
+local navButtons = {}
+local current = "首页"
+local pageNames = {"首页", "角色", "玩家", "画面", "音乐", "设置"}
+for _, name in ipairs(pageNames) do
+    local p = makePage(contentFrame)
+    pages[name] = p
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1 / #pageNames, -5, 1, 0)
+    b.BackgroundColor3 = Theme.card
+    b.Text = name
+    b.TextColor3 = Theme.muted
+    b.Font = Enum.Font.GothamMedium
+    b.TextSize = 11
+    b.Parent = nav
+    round(b, 8)
+    navButtons[name] = b
+    b.Activated:Connect(function()
+        current = name
+        for n, pg in pairs(pages) do
+            pg.Visible = n == name
+            navButtons[n].BackgroundColor3 = n == name and Theme.accent or Theme.card
+            navButtons[n].TextColor3 = n == name and Theme.text or Theme.muted
         end
     end)
 end
 
--- =========================
--- Capsule launchers
--- =========================
-local musicPanel
-local hubButton = makePill(
-    Extras, "HubCapsule", FLOAT_TEXT,
-    UDim2.fromOffset(FLOAT_SIZE.X, FLOAT_SIZE.Y), FLOAT_POSITION
-)
-hubButton.Activated:Connect(function()
-    Window:Toggle()
+-- 首页
+local home = pages["首页"]
+heading(home, "欢迎使用", "界面已整理为单窗口布局，所有功能集中在下方分类。")
+local welcome = text(home, "玩家：" .. LocalPlayer.DisplayName .. "  (@" .. LocalPlayer.Name .. ")", 13, Theme.text, true)
+welcome.Size = UDim2.new(1, 0, 0, 30)
+local status = text(home, "工具状态：正常\n悬浮按钮：点击打开或收起面板\n提示：部分游戏属性由游戏服务器控制。", 12, Theme.muted, false)
+status.Size = UDim2.new(1, 0, 0, 68)
+local homeRefresh = makeButton(home, "刷新角色信息")
+homeRefresh.Activated:Connect(function()
+    local h = getHumanoid()
+    welcome.Text = "玩家：" .. LocalPlayer.DisplayName .. "  (@" .. LocalPlayer.Name .. ")"
+    status.Text = h and ("生命值：" .. math.floor(h.Health) .. "/" .. math.floor(h.MaxHealth) .. "\n移动速度：" .. math.floor(h.WalkSpeed) .. "\n账号年龄：" .. LocalPlayer.AccountAge .. " 天") or "角色尚未生成"
 end)
-makeDraggable(hubButton, hubButton)
+local homeHint = text(home, "功能分类：角色设置、当前玩家、画面效果、音乐播放器与界面设置。", 11, Theme.muted, false)
+homeHint.Size = UDim2.new(1, 0, 0, 42)
 
-local musicButton = makePill(
-    Extras, "MusicCapsule", MUSIC_FLOAT_TEXT,
-    UDim2.fromOffset(82, 38), UDim2.new(1, -60, 0.80, 0)
-)
-musicButton.Activated:Connect(function()
-    musicPanel.Visible = not musicPanel.Visible
+-- 角色
+local role = pages["角色"]
+heading(role, "角色设置", "仅尝试调整本地角色属性；游戏服务器可能覆盖这些数值。")
+local speedBox = makeInput(role, "移动速度，例如 16")
+local jumpBox = makeInput(role, "跳跃数值，例如 50")
+local applyRole = makeButton(role, "应用角色设置")
+local resetRole = makeButton(role, "恢复默认角色设置")
+local rotate = makeButton(role, "自动转向：开启")
+local roleStatus = text(role, "输入数值后点击应用。", 11, Theme.muted)
+roleStatus.Size = UDim2.new(1, 0, 0, 28)
+local rotateOn = true
+applyRole.Activated:Connect(function()
+    local h = getHumanoid()
+    if not h then roleStatus.Text = "角色尚未生成"; return end
+    local speed = tonumber(speedBox.Text)
+    local jump = tonumber(jumpBox.Text)
+    if speed then h.WalkSpeed = math.clamp(speed, 0, 100) end
+    if jump then h.UseJumpPower = true; h.JumpPower = math.clamp(jump, 0, 150) end
+    roleStatus.Text = "已尝试应用。若数值被重置，说明游戏服务器进行了限制。"
 end)
-makeDraggable(musicButton, musicButton)
+resetRole.Activated:Connect(function()
+    local h = getHumanoid()
+    if h then h.WalkSpeed = 16; h.UseJumpPower = true; h.JumpPower = 50; h.AutoRotate = true end
+    speedBox.Text = ""; jumpBox.Text = ""; rotateOn = true
+    rotate.Text = "自动转向：开启"
+    roleStatus.Text = "已恢复默认数值。"
+end)
+rotate.Activated:Connect(function()
+    rotateOn = not rotateOn
+    local h = getHumanoid()
+    if h then h.AutoRotate = rotateOn end
+    rotate.Text = rotateOn and "自动转向：开启" or "自动转向：关闭"
+end)
 
--- =========================
--- Compact music player
--- =========================
-musicPanel = Instance.new("Frame")
-musicPanel.Name = "MusicPanel"
-musicPanel.Size = UDim2.fromOffset(300, 210)
-musicPanel.Position = UDim2.new(0.5, -150, 0.5, -105)
-musicPanel.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
-musicPanel.BackgroundTransparency = 0.04
-musicPanel.Visible = false
-musicPanel.Parent = Extras
-
-local panelCorner = Instance.new("UICorner")
-panelCorner.CornerRadius = UDim.new(0, 18)
-panelCorner.Parent = musicPanel
-
-local panelStroke = Instance.new("UIStroke")
-panelStroke.Color = Color3.fromRGB(151, 125, 255)
-panelStroke.Transparency = 0.18
-panelStroke.Thickness = 1.2
-panelStroke.Parent = musicPanel
-
-local header = Instance.new("TextLabel")
-header.Size = UDim2.new(1, -24, 0, 34)
-header.Position = UDim2.fromOffset(12, 7)
-header.BackgroundTransparency = 1
-header.Font = Enum.Font.GothamBold
-header.Text = "MUSIC PLAYER"
-header.TextColor3 = Color3.fromRGB(248, 248, 255)
-header.TextSize = 14
-header.TextXAlignment = Enum.TextXAlignment.Left
-header.Parent = musicPanel
-
-local musicInput = Instance.new("TextBox")
-musicInput.Size = UDim2.new(1, -24, 0, 38)
-musicInput.Position = UDim2.fromOffset(12, 48)
-musicInput.BackgroundColor3 = Color3.fromRGB(39, 42, 57)
-musicInput.TextColor3 = Color3.fromRGB(248, 248, 255)
-musicInput.PlaceholderColor3 = Color3.fromRGB(165, 168, 184)
-musicInput.PlaceholderText = "Roblox audio ID / rbxassetid://..."
-musicInput.Text = ""
-musicInput.ClearTextOnFocus = false
-musicInput.Font = Enum.Font.Gotham
-musicInput.TextSize = 12
-musicInput.Parent = musicPanel
-Instance.new("UICorner", musicInput).CornerRadius = UDim.new(0, 11)
-
-local status = Instance.new("TextLabel")
-status.Size = UDim2.new(1, -24, 0, 34)
-status.Position = UDim2.fromOffset(12, 91)
-status.BackgroundTransparency = 1
-status.Font = Enum.Font.Gotham
-status.Text = "Enter a Roblox audio asset ID."
-status.TextColor3 = Color3.fromRGB(190, 192, 208)
-status.TextSize = 10
-status.TextWrapped = true
-status.TextXAlignment = Enum.TextXAlignment.Left
-status.Parent = musicPanel
-
-local sound = Instance.new("Sound")
-sound.Name = "PrivateHubMusic"
-sound.Volume = DEFAULT_VOLUME
-sound.Looped = false
-sound.Parent = Extras
-
-local playButton = makePill(musicPanel, "PlayButton", "PLAY", UDim2.fromOffset(84, 36), UDim2.fromOffset(12, 137))
-local pauseButton = makePill(musicPanel, "PauseButton", "PAUSE", UDim2.fromOffset(84, 36), UDim2.fromOffset(108, 137))
-local stopButton = makePill(musicPanel, "StopButton", "STOP", UDim2.fromOffset(84, 36), UDim2.fromOffset(204, 137))
-
-playButton.Activated:Connect(function()
-    local raw = string.gsub(musicInput.Text, "%s+", "")
-    local id = string.match(raw, "^rbxassetid://(%d+)$") or string.match(raw, "^(%d+)$")
-    if not id then
-        if string.find(string.lower(raw), "163.com") or string.find(string.lower(raw), "netease:") then
-            status.Text = "NetEase links/song IDs cannot be streamed directly by Roblox Sound. Use an authorized Roblox audio asset ID."
-        else
-            status.Text = "Invalid format. Enter a numeric Roblox audio asset ID."
-        end
-        return
+-- 玩家列表
+local playerPage = pages["玩家"]
+heading(playerPage, "当前服务器玩家", "仅显示与你处于同一服务器的玩家。")
+local playerCount = text(playerPage, "正在读取玩家列表…", 12, Theme.muted)
+playerCount.Size = UDim2.new(1, 0, 0, 28)
+local playerList = text(playerPage, "", 12, Theme.text)
+playerList.Size = UDim2.new(1, 0, 0, 220)
+playerList.TextYAlignment = Enum.TextYAlignment.Top
+local refreshPlayers = makeButton(playerPage, "刷新玩家列表")
+local function updatePlayers()
+    local all = Players:GetPlayers()
+    playerCount.Text = "在线人数：" .. #all .. " / " .. Players.MaxPlayers
+    local lines = {}
+    for _, p in ipairs(all) do
+        table.insert(lines, p.DisplayName .. "  (@" .. p.Name .. ")")
     end
+    playerList.Text = table.concat(lines, "\n")
+end
+refreshPlayers.Activated:Connect(updatePlayers)
+Players.PlayerAdded:Connect(updatePlayers)
+Players.PlayerRemoving:Connect(updatePlayers)
+updatePlayers()
 
+-- 画面
+local visuals = pages["画面"]
+heading(visuals, "画面效果", "这些选项只影响本地客户端显示。")
+local original = {Brightness = Lighting.Brightness, ClockTime = Lighting.ClockTime, FogEnd = Lighting.FogEnd}
+local brightOn, fogOff, nightOn = false, false, false
+local bright = makeButton(visuals, "高亮画面：关闭")
+local fog = makeButton(visuals, "远景雾效：默认")
+local night = makeButton(visuals, "夜间模式：关闭")
+local fovLabel = text(visuals, "镜头视野：70°", 12, Theme.muted)
+fovLabel.Size = UDim2.new(1, 0, 0, 24)
+local fovDown = makeButton(visuals, "缩小视野")
+local fovUp = makeButton(visuals, "扩大视野")
+local restoreVisual = makeButton(visuals, "恢复画面默认值")
+local function setFov(v)
+    local cam = workspace.CurrentCamera
+    if cam then cam.FieldOfView = math.clamp(v, 50, 100); fovLabel.Text = "镜头视野：" .. math.floor(cam.FieldOfView) .. "°" end
+end
+bright.Activated:Connect(function()
+    brightOn = not brightOn
+    Lighting.Brightness = brightOn and 3 or original.Brightness
+    bright.Text = brightOn and "高亮画面：开启" or "高亮画面：关闭"
+end)
+fog.Activated:Connect(function()
+    fogOff = not fogOff
+    Lighting.FogEnd = fogOff and 100000 or original.FogEnd
+    fog.Text = fogOff and "远景雾效：关闭" or "远景雾效：默认"
+end)
+night.Activated:Connect(function()
+    nightOn = not nightOn
+    Lighting.ClockTime = nightOn and 0 or original.ClockTime
+    night.Text = nightOn and "夜间模式：开启" or "夜间模式：关闭"
+end)
+fovDown.Activated:Connect(function()
+    local cam = workspace.CurrentCamera
+    if cam then setFov(cam.FieldOfView - 5) end
+end)
+fovUp.Activated:Connect(function()
+    local cam = workspace.CurrentCamera
+    if cam then setFov(cam.FieldOfView + 5) end
+end)
+restoreVisual.Activated:Connect(function()
+    brightOn, fogOff, nightOn = false, false, false
+    Lighting.Brightness = original.Brightness
+    Lighting.FogEnd = original.FogEnd
+    Lighting.ClockTime = original.ClockTime
+    setFov(70)
+    bright.Text = "高亮画面：关闭"
+    fog.Text = "远景雾效：默认"
+    night.Text = "夜间模式：关闭"
+end)
+
+-- 音乐
+local music = pages["音乐"]
+heading(music, "音乐播放器", "输入有权限使用的 Roblox 音频资源 ID。")
+local audioBox = makeInput(music, "音频 ID，例如 123456789")
+local audioStatus = text(music, "尚未播放音频。音频权限由 Roblox 资源所有者设置。", 11, Theme.muted)
+audioStatus.Size = UDim2.new(1, 0, 0, 40)
+local sound = Instance.new("Sound")
+sound.Name = "私享工具箱音乐"
+sound.Volume = 0.35
+sound.Parent = gui
+local play = makeButton(music, "播放")
+local pause = makeButton(music, "暂停 / 继续")
+local stop = makeButton(music, "停止")
+local volumeDown = makeButton(music, "音量降低")
+local volumeUp = makeButton(music, "音量提高")
+play.Activated:Connect(function()
+    local raw = string.gsub(audioBox.Text, "%s+", "")
+    local id = string.match(raw, "^rbxassetid://(%d+)$") or string.match(raw, "^(%d+)$")
+    if not id then audioStatus.Text = "格式错误：请输入数字音频 ID"; return end
     sound:Stop()
     sound.SoundId = "rbxassetid://" .. id
-    status.Text = "Loading audio asset..."
-    local ok, err = pcall(function()
-        sound:Play()
+    local ok, err = pcall(function() sound:Play() end)
+    audioStatus.Text = ok and "已发送播放请求；若无声音，请检查音频权限。" or ("播放失败：" .. tostring(err))
+end)
+pause.Activated:Connect(function()
+    if sound.IsPlaying then sound:Pause(); audioStatus.Text = "已暂停。"
+    elseif sound.TimePosition > 0 then sound:Resume(); audioStatus.Text = "继续播放。"
+    else audioStatus.Text = "当前没有可继续的音频。" end
+end)
+stop.Activated:Connect(function() sound:Stop(); audioStatus.Text = "已停止。" end)
+volumeDown.Activated:Connect(function() sound.Volume = math.max(0, sound.Volume - 0.1); audioStatus.Text = "当前音量：" .. math.floor(sound.Volume * 100) .. "%" end)
+volumeUp.Activated:Connect(function() sound.Volume = math.min(1, sound.Volume + 0.1); audioStatus.Text = "当前音量：" .. math.floor(sound.Volume * 100) .. "%" end)
+
+-- 设置
+local settings = pages["设置"]
+heading(settings, "界面设置", "统一管理窗口显示，不再把多个按钮散落在屏幕边缘。")
+local hideWindow = makeButton(settings, "收起主窗口")
+local resetAll = makeButton(settings, "恢复画面与角色默认值")
+local about = text(settings, "版本：1.0.0\n布局：单窗口 / 中文分类 / 手机自适应\n说明：工具仅提供本地客户端功能；游戏服务器拥有最终权限。", 11, Theme.muted)
+about.Size = UDim2.new(1, 0, 0, 74)
+hideWindow.Activated:Connect(function() window.Visible = false end)
+resetAll.Activated:Connect(function()
+    restoreVisual:Activate()
+    resetRole:Activate()
+end)
+
+-- 初始显示首页
+navButtons["首页"].BackgroundColor3 = Theme.accent
+navButtons["首页"].TextColor3 = Theme.text
+pages["首页"].Visible = true
+
+launcher.Activated:Connect(function()
+    window.Visible = not window.Visible
+end)
+close.Activated:Connect(function() window.Visible = false end)
+
+-- 悬浮入口可拖动
+do
+    local dragging, start, origin = false, nil, nil
+    launcher.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            start = input.Position
+            origin = launcher.Position
+        end
     end)
-    if ok then
-        status.Text = "Playing if the audio is available to this experience."
-    else
-        status.Text = "Playback failed: " .. tostring(err)
-    end
-end)
-
-pauseButton.Activated:Connect(function()
-    if sound.IsPlaying then
-        sound:Pause()
-        status.Text = "Paused."
-    elseif sound.TimePosition > 0 then
-        sound:Resume()
-        status.Text = "Resumed."
-    else
-        status.Text = "Nothing is playing."
-    end
-end)
-
-stopButton.Activated:Connect(function()
-    sound:Stop()
-    status.Text = "Stopped."
-end)
-
-makeDraggable(musicPanel, header)
-
--- Volume buttons (small and touch-friendly).
-local volumeDown = makePill(musicPanel, "VolumeDown", "VOL −", UDim2.fromOffset(84, 28), UDim2.fromOffset(12, 178))
-local volumeUp = makePill(musicPanel, "VolumeUp", "VOL +", UDim2.fromOffset(84, 28), UDim2.fromOffset(108, 178))
-local closeMusic = makePill(musicPanel, "CloseMusic", "CLOSE", UDim2.fromOffset(84, 28), UDim2.fromOffset(204, 178))
-volumeDown.TextSize = 10
-volumeUp.TextSize = 10
-closeMusic.TextSize = 10
-
-volumeDown.Activated:Connect(function()
-    sound.Volume = math.max(0, sound.Volume - 0.1)
-    status.Text = "Volume: " .. tostring(math.floor(sound.Volume * 100)) .. "%"
-end)
-volumeUp.Activated:Connect(function()
-    sound.Volume = math.min(1, sound.Volume + 0.1)
-    status.Text = "Volume: " .. tostring(math.floor(sound.Volume * 100)) .. "%"
-end)
-closeMusic.Activated:Connect(function()
-    musicPanel.Visible = false
-end)
-
-
--- =========================
--- Quick tools capsule + local HUD
--- Cosmetic/local-only utilities; gameplay authority remains server-side.
--- =========================
-local quickPanel = Instance.new("Frame")
-quickPanel.Name = "QuickToolsPanel"
-quickPanel.Size = UDim2.fromOffset(286, 248)
-quickPanel.Position = UDim2.new(0.5, -143, 0.5, -124)
-quickPanel.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
-quickPanel.BackgroundTransparency = 0.04
-quickPanel.Visible = false
-quickPanel.Parent = Extras
-Instance.new("UICorner", quickPanel).CornerRadius = UDim.new(0, 18)
-local quickStroke = Instance.new("UIStroke", quickPanel)
-quickStroke.Color = Color3.fromRGB(151, 125, 255)
-quickStroke.Transparency = 0.18
-quickStroke.Thickness = 1.2
-
-local quickHeader = Instance.new("TextLabel")
-quickHeader.Size = UDim2.new(1, -24, 0, 32)
-quickHeader.Position = UDim2.fromOffset(12, 7)
-quickHeader.BackgroundTransparency = 1
-quickHeader.Font = Enum.Font.GothamBold
-quickHeader.Text = "QUICK TOOLS"
-quickHeader.TextColor3 = Color3.fromRGB(248, 248, 255)
-quickHeader.TextSize = 14
-quickHeader.TextXAlignment = Enum.TextXAlignment.Left
-quickHeader.Parent = quickPanel
-
-local quickInfo = Instance.new("TextLabel")
-quickInfo.Size = UDim2.new(1, -24, 0, 48)
-quickInfo.Position = UDim2.fromOffset(12, 42)
-quickInfo.BackgroundTransparency = 1
-quickInfo.Font = Enum.Font.Gotham
-quickInfo.Text = "Character data loading..."
-quickInfo.TextColor3 = Color3.fromRGB(190, 192, 208)
-quickInfo.TextSize = 11
-quickInfo.TextWrapped = true
-quickInfo.TextXAlignment = Enum.TextXAlignment.Left
-quickInfo.Parent = quickPanel
-
-local function setCameraFov(value)
-    local camera = workspace.CurrentCamera
-    if camera then camera.FieldOfView = value end
-end
-
-local fov70 = makePill(quickPanel, "FOV70", "FOV 70", UDim2.fromOffset(78, 34), UDim2.fromOffset(12, 98))
-local fov85 = makePill(quickPanel, "FOV85", "FOV 85", UDim2.fromOffset(78, 34), UDim2.fromOffset(104, 98))
-local fov100 = makePill(quickPanel, "FOV100", "FOV 100", UDim2.fromOffset(78, 34), UDim2.fromOffset(196, 98))
-fov70.Activated:Connect(function() setCameraFov(70) end)
-fov85.Activated:Connect(function() setCameraFov(85) end)
-fov100.Activated:Connect(function() setCameraFov(100) end)
-
-local resetFov = makePill(quickPanel, "ResetFOV", "RESET CAMERA", UDim2.fromOffset(124, 34), UDim2.fromOffset(12, 144))
-resetFov.Activated:Connect(function() setCameraFov(70) end)
-
-local brightEnabled = false
-local colorEffect = Instance.new("ColorCorrectionEffect")
-colorEffect.Name = "PrivateHubLocalColor"
-colorEffect.Brightness = 0.08
-colorEffect.Contrast = 0.04
-colorEffect.Saturation = 0.05
-colorEffect.Enabled = false
-colorEffect.Parent = game:GetService("Lighting")
-
-local brightButton = makePill(quickPanel, "LocalVisual", "SOFT LIGHT: OFF", UDim2.fromOffset(124, 34), UDim2.fromOffset(150, 144))
-brightButton.Activated:Connect(function()
-    brightEnabled = not brightEnabled
-    colorEffect.Enabled = brightEnabled
-    brightButton.Text = brightEnabled and "SOFT LIGHT: ON" or "SOFT LIGHT: OFF"
-end)
-
-local closeQuick = makePill(quickPanel, "CloseQuick", "CLOSE", UDim2.fromOffset(262, 32), UDim2.fromOffset(12, 194))
-closeQuick.TextSize = 11
-closeQuick.Activated:Connect(function() quickPanel.Visible = false end)
-makeDraggable(quickPanel, quickHeader)
-
-local quickButton = makePill(
-    Extras, "QuickCapsule", "TOOLS",
-    UDim2.fromOffset(76, 38), UDim2.new(1, -60, 0.88, 0)
-)
-quickButton.Activated:Connect(function()
-    quickPanel.Visible = not quickPanel.Visible
-end)
-makeDraggable(quickButton, quickButton)
-
-local function refreshQuickInfo()
-    local character = LocalPlayer.Character
-    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    if humanoid and root then
-        local p = root.Position
-        quickInfo.Text = string.format(
-            "HP: %d/%d  |  State: %s\nXYZ: %.0f, %.0f, %.0f",
-            math.floor(humanoid.Health), math.floor(humanoid.MaxHealth),
-            tostring(humanoid:GetState()):gsub("Enum.HumanoidStateType%.", ""),
-            p.X, p.Y, p.Z
-        )
-    else
-        quickInfo.Text = "Character not spawned."
-    end
-end
-
-task.spawn(function()
-    while Extras.Parent do
-        refreshQuickInfo()
-        task.wait(0.5)
-    end
-end)
-
--- Remove the local-only visual effect cleanly when this UI is destroyed.
-Extras.Destroying:Connect(function()
-    colorEffect:Destroy()
-end)
-
-
-
--- =========================
--- Server + account information capsule
--- AccountAge is supplied by Roblox in whole days; creation date is an estimate.
--- =========================
-local infoPanel = Instance.new("Frame")
-infoPanel.Name = "ServerAccountInfo"
-infoPanel.Size = UDim2.fromOffset(316, 292)
-infoPanel.Position = UDim2.new(0.5, -158, 0.5, -146)
-infoPanel.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
-infoPanel.BackgroundTransparency = 0.035
-infoPanel.Visible = false
-infoPanel.Parent = Extras
-Instance.new("UICorner", infoPanel).CornerRadius = UDim.new(0, 18)
-local infoStroke = Instance.new("UIStroke", infoPanel)
-infoStroke.Color = Color3.fromRGB(151, 125, 255)
-infoStroke.Transparency = 0.18
-infoStroke.Thickness = 1.2
-
-local infoHeader = Instance.new("TextLabel")
-infoHeader.Size = UDim2.new(1, -24, 0, 32)
-infoHeader.Position = UDim2.fromOffset(12, 7)
-infoHeader.BackgroundTransparency = 1
-infoHeader.Font = Enum.Font.GothamBold
-infoHeader.Text = "SERVER & ACCOUNT"
-infoHeader.TextColor3 = Color3.fromRGB(248, 248, 255)
-infoHeader.TextSize = 14
-infoHeader.TextXAlignment = Enum.TextXAlignment.Left
-infoHeader.Parent = infoPanel
-
-local infoText = Instance.new("TextLabel")
-infoText.Size = UDim2.new(1, -24, 1, -88)
-infoText.Position = UDim2.fromOffset(12, 42)
-infoText.BackgroundTransparency = 1
-infoText.Font = Enum.Font.Gotham
-infoText.Text = "Loading..."
-infoText.TextColor3 = Color3.fromRGB(220, 222, 235)
-infoText.TextSize = 11
-infoText.TextWrapped = true
-infoText.TextYAlignment = Enum.TextYAlignment.Top
-infoText.TextXAlignment = Enum.TextXAlignment.Left
-infoText.Parent = infoPanel
-
-local function getPingText()
-    local ok, value = pcall(function()
-        local stats = game:GetService("Stats")
-        local item = stats.Network.ServerStatsItem["Data Ping"]
-        return item:GetValueString()
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+            local delta = input.Position - start
+            launcher.Position = UDim2.new(origin.X.Scale, origin.X.Offset + delta.X, origin.Y.Scale, origin.Y.Offset + delta.Y)
+        end
     end)
-    return ok and tostring(value) or "Unavailable"
-end
-
-local function refreshServerInfo()
-    local ageDays = LocalPlayer.AccountAge
-    local estimatedCreated = os.date("!%Y-%m-%d", os.time() - ageDays * 86400)
-    local placeName = "Unknown experience"
-    pcall(function()
-        placeName = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId).Name
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
     end)
-
-    infoText.Text = string.format(
-        "PLAYER\nName: %s (@%s)\nDisplay: %s\nUser ID: %d\nAccount age: %d days\nEstimated created: %s\nMembership: %s\n\nSERVER\nExperience: %s\nPlace ID: %d\nServer Job ID: %s\nPlayers: %d / %d\nPing: %s",
-        LocalPlayer.DisplayName, LocalPlayer.Name, LocalPlayer.DisplayName,
-        LocalPlayer.UserId, ageDays, estimatedCreated,
-        tostring(LocalPlayer.MembershipType):gsub("Enum.MembershipType%.", ""),
-        placeName, game.PlaceId, game.JobId ~= "" and game.JobId or "Studio session",
-        #Players:GetPlayers(), Players.MaxPlayers, getPingText()
-    )
 end
 
-local infoRefresh = makePill(infoPanel, "RefreshServerInfo", "REFRESH", UDim2.fromOffset(140, 32), UDim2.new(0, 12, 1, -40))
-local infoClose = makePill(infoPanel, "CloseServerInfo", "CLOSE", UDim2.fromOffset(140, 32), UDim2.new(1, -152, 1, -40))
-infoRefresh.TextSize = 11
-infoClose.TextSize = 11
-infoRefresh.Activated:Connect(refreshServerInfo)
-infoClose.Activated:Connect(function() infoPanel.Visible = false end)
-makeDraggable(infoPanel, infoHeader)
-
-local infoButton = makePill(
-    Extras, "InfoCapsule", "INFO",
-    UDim2.fromOffset(70, 38), UDim2.new(1, -60, 0.64, 0)
-)
-infoButton.Activated:Connect(function()
-    refreshServerInfo()
-    infoPanel.Visible = not infoPanel.Visible
-end)
-makeDraggable(infoButton, infoButton)
-
-Players.PlayerAdded:Connect(function()
-    if infoPanel.Visible then refreshServerInfo() end
-end)
-Players.PlayerRemoving:Connect(function()
-    if infoPanel.Visible then task.defer(refreshServerInfo) end
-end)
-
--- =========================
--- Player directory: visible players in this current server only
--- =========================
-local directoryPanel = Instance.new("Frame")
-directoryPanel.Name = "PlayerDirectory"
-directoryPanel.Size = UDim2.fromOffset(316, 300)
-directoryPanel.Position = UDim2.new(0.5, -158, 0.5, -150)
-directoryPanel.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
-directoryPanel.BackgroundTransparency = 0.035
-directoryPanel.Visible = false
-directoryPanel.Parent = Extras
-Instance.new("UICorner", directoryPanel).CornerRadius = UDim.new(0, 18)
-local directoryStroke = Instance.new("UIStroke", directoryPanel)
-directoryStroke.Color = Color3.fromRGB(151, 125, 255)
-directoryStroke.Transparency = 0.18
-
-local directoryHeader = Instance.new("TextLabel")
-directoryHeader.Size = UDim2.new(1, -24, 0, 32)
-directoryHeader.Position = UDim2.fromOffset(12, 7)
-directoryHeader.BackgroundTransparency = 1
-directoryHeader.Font = Enum.Font.GothamBold
-directoryHeader.Text = "CURRENT SERVER PLAYERS"
-directoryHeader.TextColor3 = Color3.fromRGB(248, 248, 255)
-directoryHeader.TextSize = 13
-directoryHeader.TextXAlignment = Enum.TextXAlignment.Left
-directoryHeader.Parent = directoryPanel
-
-local directoryText = Instance.new("TextLabel")
-directoryText.Size = UDim2.new(1, -24, 1, -88)
-directoryText.Position = UDim2.fromOffset(12, 42)
-directoryText.BackgroundTransparency = 1
-directoryText.Font = Enum.Font.Gotham
-directoryText.Text = ""
-directoryText.TextColor3 = Color3.fromRGB(220, 222, 235)
-directoryText.TextSize = 11
-directoryText.TextWrapped = true
-directoryText.TextYAlignment = Enum.TextYAlignment.Top
-directoryText.TextXAlignment = Enum.TextXAlignment.Left
-directoryText.Parent = directoryPanel
-
-local function refreshDirectory()
-    local lines = { "Players in server: " .. tostring(#Players:GetPlayers()) .. "/" .. tostring(Players.MaxPlayers) }
-    for _, player in ipairs(Players:GetPlayers()) do
-        table.insert(lines, string.format(
-            "%s (@%s)  |  ID: %d  |  %d days",
-            player.DisplayName, player.Name, player.UserId, player.AccountAge
-        ))
-    end
-    directoryText.Text = table.concat(lines, "\n")
+-- 标题栏拖动窗口
+do
+    local dragging, start, origin = false, nil, nil
+    top.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            start = input.Position
+            origin = window.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+            local delta = input.Position - start
+            window.Position = UDim2.new(origin.X.Scale, origin.X.Offset + delta.X, origin.Y.Scale, origin.Y.Offset + delta.Y)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+    end)
 end
 
-local directoryRefresh = makePill(directoryPanel, "RefreshDirectory", "REFRESH", UDim2.fromOffset(140, 32), UDim2.new(0, 12, 1, -40))
-local directoryClose = makePill(directoryPanel, "CloseDirectory", "CLOSE", UDim2.fromOffset(140, 32), UDim2.new(1, -152, 1, -40))
-directoryRefresh.TextSize = 11
-directoryClose.TextSize = 11
-directoryRefresh.Activated:Connect(refreshDirectory)
-directoryClose.Activated:Connect(function() directoryPanel.Visible = false end)
-makeDraggable(directoryPanel, directoryHeader)
-
-local directoryButton = makePill(
-    Extras, "PlayersCapsule", "PLAYERS",
-    UDim2.fromOffset(86, 38), UDim2.new(1, -60, 0.56, 0)
-)
-directoryButton.Activated:Connect(function()
-    refreshDirectory()
-    directoryPanel.Visible = not directoryPanel.Visible
+gui.Destroying:Connect(function()
+    Lighting.Brightness = original.Brightness
+    Lighting.FogEnd = original.FogEnd
+    Lighting.ClockTime = original.ClockTime
 end)
-makeDraggable(directoryButton, directoryButton)
-
--- =========================
--- Character settings (client-side preview/settings; server may enforce its own values)
--- =========================
-local characterPanel = Instance.new("Frame")
-characterPanel.Name = "CharacterSettings"
-characterPanel.Size = UDim2.fromOffset(300, 250)
-characterPanel.Position = UDim2.new(0.5, -150, 0.5, -125)
-characterPanel.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
-characterPanel.BackgroundTransparency = 0.035
-characterPanel.Visible = false
-characterPanel.Parent = Extras
-Instance.new("UICorner", characterPanel).CornerRadius = UDim.new(0, 18)
-local characterStroke = Instance.new("UIStroke", characterPanel)
-characterStroke.Color = Color3.fromRGB(151, 125, 255)
-characterStroke.Transparency = 0.18
-
-local characterHeader = Instance.new("TextLabel")
-characterHeader.Size = UDim2.new(1, -24, 0, 32)
-characterHeader.Position = UDim2.fromOffset(12, 7)
-characterHeader.BackgroundTransparency = 1
-characterHeader.Font = Enum.Font.GothamBold
-characterHeader.Text = "CHARACTER SETTINGS"
-characterHeader.TextColor3 = Color3.fromRGB(248, 248, 255)
-characterHeader.TextSize = 13
-characterHeader.TextXAlignment = Enum.TextXAlignment.Left
-characterHeader.Parent = characterPanel
-
-local function makeValueBox(name, placeholder, y)
-    local box = Instance.new("TextBox")
-    box.Name = name
-    box.Size = UDim2.new(1, -24, 0, 34)
-    box.Position = UDim2.fromOffset(12, y)
-    box.BackgroundColor3 = Color3.fromRGB(39, 42, 57)
-    box.TextColor3 = Color3.fromRGB(248, 248, 255)
-    box.PlaceholderColor3 = Color3.fromRGB(165, 168, 184)
-    box.PlaceholderText = placeholder
-    box.Text = ""
-    box.ClearTextOnFocus = false
-    box.Font = Enum.Font.Gotham
-    box.TextSize = 12
-    box.Parent = characterPanel
-    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 10)
-    return box
-end
-
-local speedInput = makeValueBox("WalkSpeedInput", "WalkSpeed (default 16)", 48)
-local jumpInput = makeValueBox("JumpPowerInput", "JumpPower (default 50)", 90)
-local applyCharacter = makePill(characterPanel, "ApplyCharacter", "APPLY", UDim2.fromOffset(132, 34), UDim2.fromOffset(12, 138))
-local resetCharacter = makePill(characterPanel, "ResetCharacter", "RESET", UDim2.fromOffset(132, 34), UDim2.fromOffset(156, 138))
-local autorotateButton = makePill(characterPanel, "AutoRotate", "AUTO ROTATE: ON", UDim2.fromOffset(276, 32), UDim2.fromOffset(12, 184))
-applyCharacter.TextSize = 11
-resetCharacter.TextSize = 11
-autorotateButton.TextSize = 11
-
-local function getHumanoid()
-    local character = LocalPlayer.Character
-    return character and character:FindFirstChildOfClass("Humanoid")
-end
-
-applyCharacter.Activated:Connect(function()
-    local humanoid = getHumanoid()
-    if not humanoid then return end
-    local speed = tonumber(speedInput.Text)
-    local jump = tonumber(jumpInput.Text)
-    if speed then humanoid.WalkSpeed = math.clamp(speed, 0, 100) end
-    if jump then
-        humanoid.UseJumpPower = true
-        humanoid.JumpPower = math.clamp(jump, 0, 150)
-    end
-end)
-
-resetCharacter.Activated:Connect(function()
-    local humanoid = getHumanoid()
-    if not humanoid then return end
-    humanoid.WalkSpeed = 16
-    humanoid.UseJumpPower = true
-    humanoid.JumpPower = 50
-    humanoid.AutoRotate = true
-    speedInput.Text = ""
-    jumpInput.Text = ""
-    autorotateButton.Text = "AUTO ROTATE: ON"
-end)
-
-local autoRotateEnabled = true
-autorotateButton.Activated:Connect(function()
-    local humanoid = getHumanoid()
-    autoRotateEnabled = not autoRotateEnabled
-    if humanoid then humanoid.AutoRotate = autoRotateEnabled end
-    autorotateButton.Text = autoRotateEnabled and "AUTO ROTATE: ON" or "AUTO ROTATE: OFF"
-end)
-
-local characterClose = makePill(characterPanel, "CloseCharacter", "CLOSE", UDim2.fromOffset(276, 28), UDim2.fromOffset(12, 218))
-characterClose.TextSize = 10
-characterClose.Activated:Connect(function() characterPanel.Visible = false end)
-makeDraggable(characterPanel, characterHeader)
-
-local characterButton = makePill(
-    Extras, "CharacterCapsule", "CHAR",
-    UDim2.fromOffset(70, 38), UDim2.new(1, -60, 0.48, 0)
-)
-characterButton.Activated:Connect(function()
-    characterPanel.Visible = not characterPanel.Visible
-end)
-makeDraggable(characterButton, characterButton)
-
--- =========================
--- Additional local visual controls
--- =========================
-local visualsPanel = Instance.new("Frame")
-visualsPanel.Name = "VisualSettings"
-visualsPanel.Size = UDim2.fromOffset(300, 206)
-visualsPanel.Position = UDim2.new(0.5, -150, 0.5, -103)
-visualsPanel.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
-visualsPanel.BackgroundTransparency = 0.035
-visualsPanel.Visible = false
-visualsPanel.Parent = Extras
-Instance.new("UICorner", visualsPanel).CornerRadius = UDim.new(0, 18)
-local visualsStroke = Instance.new("UIStroke", visualsPanel)
-visualsStroke.Color = Color3.fromRGB(151, 125, 255)
-visualsStroke.Transparency = 0.18
-
-local visualsHeader = Instance.new("TextLabel")
-visualsHeader.Size = UDim2.new(1, -24, 0, 32)
-visualsHeader.Position = UDim2.fromOffset(12, 7)
-visualsHeader.BackgroundTransparency = 1
-visualsHeader.Font = Enum.Font.GothamBold
-visualsHeader.Text = "VISUAL SETTINGS"
-visualsHeader.TextColor3 = Color3.fromRGB(248, 248, 255)
-visualsHeader.TextSize = 13
-visualsHeader.TextXAlignment = Enum.TextXAlignment.Left
-visualsHeader.Parent = visualsPanel
-
-local Lighting = game:GetService("Lighting")
-local savedLighting = {
-    Brightness = Lighting.Brightness,
-    ClockTime = Lighting.ClockTime,
-    FogEnd = Lighting.FogEnd,
-}
-local fullbright = false
-local noFog = false
-local nightMode = false
-
-local fullbrightButton = makePill(visualsPanel, "Fullbright", "FULLBRIGHT: OFF", UDim2.fromOffset(276, 34), UDim2.fromOffset(12, 48))
-local fogButton = makePill(visualsPanel, "NoFog", "FOG: ON", UDim2.fromOffset(132, 34), UDim2.fromOffset(12, 94))
-local nightButton = makePill(visualsPanel, "NightMode", "NIGHT: OFF", UDim2.fromOffset(132, 34), UDim2.fromOffset(156, 94))
-local visualsClose = makePill(visualsPanel, "CloseVisuals", "CLOSE", UDim2.fromOffset(276, 30), UDim2.fromOffset(12, 158))
-fullbrightButton.TextSize = 11
-fogButton.TextSize = 11
-nightButton.TextSize = 11
-visualsClose.TextSize = 10
-
-fullbrightButton.Activated:Connect(function()
-    fullbright = not fullbright
-    Lighting.Brightness = fullbright and 3 or savedLighting.Brightness
-    fullbrightButton.Text = fullbright and "FULLBRIGHT: ON" or "FULLBRIGHT: OFF"
-end)
-
-fogButton.Activated:Connect(function()
-    noFog = not noFog
-    Lighting.FogEnd = noFog and 100000 or savedLighting.FogEnd
-    fogButton.Text = noFog and "FOG: OFF" or "FOG: ON"
-end)
-
-nightButton.Activated:Connect(function()
-    nightMode = not nightMode
-    Lighting.ClockTime = nightMode and 0 or savedLighting.ClockTime
-    nightButton.Text = nightMode and "NIGHT: ON" or "NIGHT: OFF"
-end)
-
-visualsClose.Activated:Connect(function() visualsPanel.Visible = false end)
-makeDraggable(visualsPanel, visualsHeader)
-
-local visualsButton = makePill(
-    Extras, "VisualCapsule", "VISUAL",
-    UDim2.fromOffset(82, 38), UDim2.new(1, -60, 0.40, 0)
-)
-visualsButton.Activated:Connect(function()
-    visualsPanel.Visible = not visualsPanel.Visible
-end)
-makeDraggable(visualsButton, visualsButton)
-
--- Restore local lighting tweaks when the UI is destroyed.
-Extras.Destroying:Connect(function()
-    Lighting.Brightness = savedLighting.Brightness
-    Lighting.ClockTime = savedLighting.ClockTime
-    Lighting.FogEnd = savedLighting.FogEnd
-end)
-
-
-Window:Toggle(true)
